@@ -51,7 +51,21 @@ def test_matching_removes_what_would_have_happened_anyway():
     assert lc.matched_excess(x[:, None], y + treated, treated).mean() == pytest.approx(1, abs=0.02)
 
 
+def test_repeated_values_match_their_own_kind():
+    """特徵只有 0 / 1(例如會員):結果完全由會員決定、事件沒有效果 → 每一個配對差都要是 0。"""
+    member = np.array([0.0] * 5 + [1.0] * 7)
+    treated = np.arange(12) == 4
+    assert lc.matched_excess(member[:, None], 10 * member, treated, k=4) == pytest.approx(0)
+
+
+def test_few_blocks_warn():
+    with pytest.warns(UserWarning, match="3 個區塊"):
+        lc.bootstrap_p([0.01, 0.02, 0.005])
+
+
 def test_bad_input_is_rejected():
+    with pytest.raises(ValueError):
+        lc.matched_excess([[0.0], [np.nan], [1.0]], [0, 1, 2], [True, False, False], k=1)
     with pytest.raises(ValueError):
         lc.bootstrap_p([1.0, np.nan])
     with pytest.raises(ValueError):

@@ -7,6 +7,7 @@
   lucky_passes     測了一大堆題目,過關的裡面大約有幾個是運氣
   matched_excess   減掉條件最像的對照組,剩下多少
 """
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -55,6 +56,8 @@ def bootstrap_p(values, blocks=None, n_boot=10_000, seed=0):
     if len(ids) != len(v):
         raise ValueError("blocks 的長度要跟 values 一樣")
     sums, counts = np.bincount(ids, v), np.bincount(ids).astype(float)
+    if len(sums) < 10:
+        warnings.warn(f"只有 {len(sums)} 個區塊,p 值會比實際小很多,不要當真", stacklevel=2)
     i = np.random.default_rng(seed).integers(0, len(sums), (n_boot, len(sums)))
     m = sums[i].sum(1) / counts[i].sum(1)
     low, high = np.percentile(m, [2.5, 97.5])
@@ -103,7 +106,10 @@ def matched_excess(features, outcome, treated, k=5):
     pool = np.flatnonzero(~t)
     if len(pool) < k:
         raise ValueError(f"沒發生的對象只有 {len(pool)} 個,不夠配 {k} 個")
-    rank = f.argsort(0, kind="stable").argsort(0, kind="stable") / max(1, len(f) - 1)
+    if not np.isfinite(f).all():
+        raise ValueError("features 不能有缺值")
+    # 值一樣的要同名次(取中間名次),不然 0 / 1 這種特徵會配到另一類
+    rank = np.stack([np.searchsorted(s, c) + np.searchsorted(s, c, "right") for c, s in zip(f.T, np.sort(f, 0).T)], 1) / (2 * len(f))
     out = []
     for i in np.flatnonzero(t):
         near = pool[np.argsort(((rank[pool] - rank[i]) ** 2).sum(1), kind="stable")[:k]]
